@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: LazyEmote
+## Notes: Compact favorite-emote bar and searchable emote browser for WoW Forever. /le opens the list; click any emote to fire DoEmote instantly.
+## Author: firehuge
+## Version: 0.2.0
+## SavedVariables: LazyEmoteDB
+## IconTexture: Interface\Icons\INV_Misc_Note_01
+## Category: Chat
+## DefaultState: enabled
+## AllowLoadGameType: forever
+
+Data.lua
+Core.lua
+UI.lua
+Minimap.lua
+Slash.lua
