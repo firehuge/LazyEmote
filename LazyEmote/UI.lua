@@ -8,7 +8,11 @@ local TEAL = { 0.10, 0.22, 0.28, 0.96 }
 local TEXT = { 0.86, 0.89, 0.92 }
 local MUTED = { 0.62, 0.68, 0.74 }
 
-local BAR_WIDTH = 316
+local BAR_WIDTH = 452 -- matches LazyChatBar (452x40) by default
+local GRIP_WIDTH = 22
+local ALL_WIDTH = 30
+local BAR_GAP = 2
+local BAR_EDGE = 4
 local BAR_HEIGHT = 40
 local BROWSER_WIDTH = 528
 local BROWSER_HEIGHT = 420
@@ -19,6 +23,7 @@ local TILE_GAP = 6
 
 local ui = {}
 ns.ui = ui
+local AnchorBrowser
 
 local function ApplyBackdrop(frame, bg, border, edgeSize)
     if not frame.SetBackdrop then
@@ -45,17 +50,130 @@ local function SaveBarPosition()
     if not ui.bar then
         return
     end
+    -- Save relative to UIParent's bottom-left so the bar stays exactly where it was dropped.
+    local left, bottom = ui.bar:GetLeft(), ui.bar:GetBottom()
+    if left and bottom then
+        local s = ui.bar:GetEffectiveScale() or 1
+        local us = UIParent:GetEffectiveScale() or 1
+        LazyEmoteDB.point = { "BOTTOMLEFT", nil, "BOTTOMLEFT", left * s / us, bottom * s / us }
+        return
+    end
     local point, _, relPoint, x, y = ui.bar:GetPoint(1)
     LazyEmoteDB.point = { point, nil, relPoint, x, y }
 end
 
+local function GetLazyChatBar()
+    local lc = _G.LazyChatBar
+    if lc and lc.GetWidth then
+        return lc
+    end
+    return nil
+end
+
 local function RestoreBarPosition()
-    local point = LazyEmoteDB.point
-    ui.bar:ClearAllPoints()
+    local bar = ui.bar
+    local db = LazyEmoteDB
+    bar:ClearAllPoints()
+    if db.snapToLazyChat then
+        local lc = GetLazyChatBar()
+        if lc then
+            bar:SetPoint("BOTTOMLEFT", lc, "TOPLEFT", 0, 2)
+            return
+        end
+        if ChatFrame1Tab then
+            bar:SetPoint("BOTTOMLEFT", ChatFrame1Tab, "TOPLEFT", 0, 4)
+            return
+        end
+    end
+    local point = db.point
     if point and point[1] then
-        ui.bar:SetPoint(point[1], UIParent, point[3] or point[1], point[4] or 0, point[5] or -180)
+        bar:SetPoint(point[1], UIParent, point[3] or point[1], point[4] or 0, point[5] or -180)
     else
-        ui.bar:SetPoint("CENTER", UIParent, "CENTER", 0, -180)
+        bar:SetPoint("CENTER", UIParent, "CENTER", 0, -180)
+    end
+end
+
+local LayoutBar
+
+local function HookLazyChatBar()
+    local lc = GetLazyChatBar()
+    if not lc or ui.lazyChatHooked or not lc.HookScript then
+        return
+    end
+    ui.lazyChatHooked = true
+    local function Refresh()
+        if ui.bar and LazyEmoteDB then
+            pcall(LayoutBar)
+        end
+    end
+    pcall(lc.HookScript, lc, "OnSizeChanged", Refresh)
+    pcall(lc.HookScript, lc, "OnDragStop", Refresh)
+    pcall(lc.HookScript, lc, "OnShow", Refresh)
+    pcall(lc.HookScript, lc, "OnHide", Refresh)
+end
+
+-- Width: match LazyChatBar when it is shown, otherwise 452. Then lay out grip + 10 slots + All.
+LayoutBar = function()
+    local bar = ui.bar
+    if not bar then
+        return
+    end
+    HookLazyChatBar()
+    local width = BAR_WIDTH
+    local lc = GetLazyChatBar()
+    if lc and lc.IsShown and lc:IsShown() then
+        local lcWidth = lc:GetWidth()
+        if lcWidth and lcWidth > 100 then
+            width = math.max(452, math.floor(lcWidth + 0.5))
+        end
+    end
+    bar:SetSize(width, BAR_HEIGHT)
+
+    local n = ns.MAX_FAVORITES or 10
+    local left = BAR_EDGE + GRIP_WIDTH + BAR_GAP
+    local right = BAR_EDGE + ALL_WIDTH + BAR_GAP
+    local avail = width - left - right - (n - 1) * BAR_GAP
+    local bw = math.floor(avail / n)
+    local extra = avail - bw * n
+    local x = left
+    for i = 1, n do
+        local button = ui.favoriteButtons and ui.favoriteButtons[i]
+        if button then
+            local w = bw + ((i <= extra) and 1 or 0)
+            button:SetSize(w, 26)
+            button:ClearAllPoints()
+            button:SetPoint("LEFT", bar, "LEFT", x, 0)
+            button:SetFrameLevel(bar:GetFrameLevel() + 2)
+            if button.label then
+                button.label:ClearAllPoints()
+                button.label:SetPoint("LEFT", button, "LEFT", 2, 0)
+                button.label:SetPoint("RIGHT", button, "RIGHT", -2, 0)
+            end
+            x = x + w + BAR_GAP
+        end
+    end
+    if ui.expandButton then
+        ui.expandButton:SetSize(ALL_WIDTH, 26)
+        ui.expandButton:ClearAllPoints()
+        ui.expandButton:SetPoint("RIGHT", bar, "RIGHT", -BAR_EDGE, 0)
+        ui.expandButton:SetFrameLevel(bar:GetFrameLevel() + 2)
+    end
+    RestoreBarPosition()
+    if ui.browser and ui.browser:IsShown() then
+        AnchorBrowser()
+    end
+end
+ns.LayoutBar = function()
+    LayoutBar()
+end
+
+function ns.SnapToLazyChat()
+    LazyEmoteDB.snapToLazyChat = true
+    LayoutBar()
+    if GetLazyChatBar() then
+        ns.Print("Snapped right above the LazyChat bar.")
+    elseif ChatFrame1Tab then
+        ns.Print("LazyChat bar not found; snapped above the General and Combat Log tabs.")
     end
 end
 
@@ -64,7 +182,11 @@ local function MakeButton(parent, text, width, height)
     button:SetSize(width or 90, height or 22)
     ApplyBackdrop(button, TEAL, GOLD, 1)
     local label = MakeLabel(button, "GameFontHighlightSmall", "CENTER")
-    label:SetPoint("CENTER")
+    label:SetPoint("LEFT", button, "LEFT", 2, 0)
+    label:SetPoint("RIGHT", button, "RIGHT", -2, 0)
+    if label.SetWordWrap then label:SetWordWrap(false) end
+    if label.SetNonSpaceWrap then label:SetNonSpaceWrap(false) end
+    if label.SetMaxLines then label:SetMaxLines(1) end
     label:SetText(text)
     button.label = label
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -94,7 +216,7 @@ local function ShowEmoteTooltip(owner, emote, extra)
     GameTooltip:Show()
 end
 
-local function AnchorBrowser()
+AnchorBrowser = function()
     if not ui.browser or not ui.bar then
         return
     end
@@ -116,7 +238,7 @@ local function RefreshFavoriteButtons()
         return
     end
     ns.NormalizeFavorites()
-    for i = 1, 4 do
+    for i = 1, (ns.MAX_FAVORITES or 10) do
         local button = ui.favoriteButtons[i]
         local token = LazyEmoteDB.favorites[i]
         local emote = ns.GetEmote(token)
@@ -130,9 +252,15 @@ local function RefreshFavoriteButtons()
             button.idleBorder = GOLD
         end
         ApplyBackdrop(button, button.idleBg, button.idleBorder, 1)
+        button.slot = i
         button.tooltip = function(self)
             local info = ns.GetEmote(self.token)
-            ShowEmoteTooltip(self, info, "Right-click to pick a different emote for this slot.")
+            local slash = info and info.slash or ("/" .. string.lower(tostring(self.token)))
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Slot " .. self.slot .. ": " .. ((info and info.name) or tostring(self.token)) .. " (" .. slash .. ")", GOLD_SOFT[1], GOLD_SOFT[2], GOLD_SOFT[3])
+            GameTooltip:AddLine("Left-click to fire this emote.", 0.85, 0.88, 0.90, true)
+            GameTooltip:AddLine("Right-click to pick a new emote for this slot.", 0.70, 0.74, 0.78, true)
+            GameTooltip:Show()
         end
     end
     if ui.expandButton then
@@ -162,21 +290,13 @@ local function GetTile(index)
 
     local name = MakeLabel(tile, "GameFontHighlightSmall", "LEFT")
     name:SetPoint("LEFT", 8, 0)
-    name:SetPoint("RIGHT", -26, 0)
+    name:SetPoint("RIGHT", -34, 0)
+    if name.SetWordWrap then name:SetWordWrap(false) end
     tile.name = name
-
-    local star = CreateFrame("Button", nil, tile)
-    star:SetSize(20, 20)
-    star:SetPoint("RIGHT", -4, 0)
-    star:RegisterForClicks("LeftButtonUp")
-    local starText = MakeLabel(star, "GameFontNormal", "CENTER")
-    starText:SetPoint("CENTER")
-    star.label = starText
-    tile.star = star
 
     tile:SetScript("OnEnter", function(self)
         ApplyBackdrop(self, { 0.10, 0.18, 0.24, 1 }, GOLD_SOFT, 1)
-        local extra = "Click the star to pin this emote to the compact bar."
+        local extra = "Type 1-10 in the box on the right to pin this emote to that bar slot."
         if ui.assignSlot then
             extra = "Click to assign this emote to favorite slot " .. ui.assignSlot .. "."
         end
@@ -199,22 +319,76 @@ local function GetTile(index)
         end
         ns.FireEmote(self.emote.token)
     end)
-    star:SetScript("OnClick", function(self)
-        local parent = self:GetParent()
-        if parent.emote then
-            ns.ToggleFavorite(parent.emote.token)
-        end
-    end)
-    star:SetScript("OnEnter", function(self)
-        local parent = self:GetParent()
-        ShowEmoteTooltip(self, parent.emote, "Click the star to add or remove this favorite.")
-    end)
-    star:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-        local parent = star:GetParent()
-        if parent:IsMouseOver() then
+    -- Numbered slot box (1-10) on the right side of the tile.
+    local slotBox = CreateFrame("EditBox", nil, tile, "BackdropTemplate")
+    slotBox:SetSize(26, 20)
+    slotBox:SetPoint("RIGHT", -4, 0)
+    slotBox:SetAutoFocus(false)
+    slotBox:SetFontObject(GameFontHighlightSmall)
+    slotBox:SetJustifyH("CENTER")
+    slotBox:SetMaxLetters(2)
+    if slotBox.SetNumeric then slotBox:SetNumeric(true) end
+    slotBox:SetTextInsets(1, 1, 0, 0)
+    ApplyBackdrop(slotBox, { 0.02, 0.05, 0.08, 1 }, { 0.22, 0.28, 0.34, 1 }, 1)
+    tile.slotBox = slotBox
+
+    local placeholder = MakeLabel(slotBox, "GameFontDisableSmall", "CENTER")
+    placeholder:SetPoint("CENTER")
+    placeholder:SetText("#")
+    placeholder:SetTextColor(0.40, 0.45, 0.50)
+    slotBox.placeholder = placeholder
+
+    local function CommitSlotBox(self)
+        if self.committing then
             return
         end
+        self.committing = true
+        local parent = self:GetParent()
+        local emote = parent.emote
+        local text = strtrim(self:GetText() or "")
+        self:ClearFocus()
+        self:HighlightText(0, 0)
+        if emote then
+            if text == "" then
+                ns.AssignSlotFromBox(emote.token, nil)
+            else
+                ns.AssignSlotFromBox(emote.token, tonumber(text))
+            end
+        end
+        self.committing = false
+    end
+
+    slotBox:SetScript("OnEnterPressed", CommitSlotBox)
+    slotBox:SetScript("OnEditFocusLost", function(self)
+        if self.escape then
+            self.escape = false
+            return
+        end
+        CommitSlotBox(self)
+    end)
+    slotBox:SetScript("OnEscapePressed", function(self)
+        self.escape = true
+        self:ClearFocus()
+        ns.RefreshBrowser()
+    end)
+    slotBox:SetScript("OnEditFocusGained", function(self)
+        self.escape = false
+        self:HighlightText()
+        placeholder:Hide()
+    end)
+    slotBox:SetScript("OnMouseUp", function(self)
+        self:SetFocus()
+        self:HighlightText()
+    end)
+    slotBox:SetScript("OnEnter", function(self)
+        local parent = self:GetParent()
+        local slot = parent.emote and ns.FavoriteSlot(parent.emote.token)
+        local extra = slot and ("Currently in slot " .. slot .. ". Type 1-10 to move it, or clear the box to unpin.")
+            or "Type 1-10 and press Enter to pin this emote to that bar slot."
+        ShowEmoteTooltip(self, parent.emote, extra)
+    end)
+    slotBox:SetScript("OnLeave", function()
+        GameTooltip:Hide()
     end)
 
     ui.tiles[index] = tile
@@ -240,8 +414,10 @@ function ns.RefreshBrowser()
         if ui.assignSlot then
             ui.assignText:SetText("Pick an emote for favorite slot " .. ui.assignSlot)
             ui.assignText:Show()
+            if ui.hintText then ui.hintText:Hide() end
         else
             ui.assignText:Hide()
+            if ui.hintText then ui.hintText:Show() end
         end
     end
 
@@ -262,14 +438,20 @@ function ns.RefreshBrowser()
         tile:SetPoint("TOPLEFT", ui.content, "TOPLEFT", 4 + col * (TILE_WIDTH + TILE_GAP), -4 - row * (TILE_HEIGHT + 4))
         tile.emote = emote
         tile.name:SetText(emote.name)
-        local starred = ns.IsFavorite(emote.token)
-        tile.star.label:SetText(starred and "★" or "☆")
-        if starred then
-            tile.star.label:SetTextColor(GOLD_SOFT[1], GOLD_SOFT[2], GOLD_SOFT[3])
+        local slot = ns.FavoriteSlot(emote.token)
+        local box = tile.slotBox
+        if not box:HasFocus() then
+            box:SetText(slot and tostring(slot) or "")
+        end
+        if slot then
+            box:SetTextColor(GOLD_SOFT[1], GOLD_SOFT[2], GOLD_SOFT[3])
+            ApplyBackdrop(box, { 0.02, 0.05, 0.08, 1 }, GOLD, 1)
+            box.placeholder:Hide()
             tile.name:SetTextColor(GOLD_SOFT[1], GOLD_SOFT[2], GOLD_SOFT[3])
             ApplyBackdrop(tile, { 0.12, 0.18, 0.12, 1 }, GOLD, 1)
         else
-            tile.star.label:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
+            ApplyBackdrop(box, { 0.02, 0.05, 0.08, 1 }, { 0.22, 0.28, 0.34, 1 }, 1)
+            if box:HasFocus() then box.placeholder:Hide() else box.placeholder:Show() end
             tile.name:SetTextColor(TEXT[1], TEXT[2], TEXT[3])
             ApplyBackdrop(tile, NAVY_SOFT, { 0.22, 0.28, 0.34, 1 }, 1)
         end
@@ -287,6 +469,7 @@ function ns.RefreshUI()
         return
     end
     RefreshFavoriteButtons()
+    LayoutBar()
     if ui.browser and ui.browser:IsShown() then
         AnchorBrowser()
         ns.RefreshBrowser()
@@ -299,7 +482,12 @@ function ns.ApplyLock()
     end
     local unlocked = not LazyEmoteDB.locked
     ui.bar:SetMovable(unlocked)
-    ui.bar:RegisterForDrag(unlocked and "LeftButton" or nil)
+    -- Never pass nil: WoW 12.x rejects RegisterForDrag(nil). No arguments clears dragging.
+    if unlocked then
+        ui.bar:RegisterForDrag("LeftButton")
+    else
+        ui.bar:RegisterForDrag()
+    end
 end
 
 function ns.ShowBar()
@@ -370,8 +558,8 @@ function ns.ResetUI()
     if not ui.bar then
         return
     end
-    RestoreBarPosition()
     ns.ApplyLock()
+    LayoutBar()
     if ui.search then
         ui.search:SetText("")
     end
@@ -395,16 +583,30 @@ function ns.CreateUI()
     ApplyBackdrop(bar, NAVY, GOLD, 2)
     bar:SetScript("OnDragStart", function(self)
         if not LazyEmoteDB.locked then
+            -- Dragging detaches from LazyChat.
+            if LazyEmoteDB.snapToLazyChat then
+                LazyEmoteDB.snapToLazyChat = false
+                local left, bottom = self:GetLeft(), self:GetBottom()
+                self:ClearAllPoints()
+                if left and bottom then
+                    local s = self:GetEffectiveScale() or 1
+                    local us = UIParent:GetEffectiveScale() or 1
+                    self:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left * s / us, bottom * s / us)
+                end
+            end
             self:StartMoving()
+            self.isMoving = true
         end
     end)
     bar:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        SaveBarPosition()
+        self.isMoving = false
+        if not LazyEmoteDB.snapToLazyChat then
+            SaveBarPosition()
+        end
         AnchorBrowser()
     end)
     ui.bar = bar
-    RestoreBarPosition()
 
     local grip = MakeLabel(bar, "GameFontNormalSmall", "CENTER")
     grip:SetPoint("LEFT", 8, 0)
@@ -412,8 +614,8 @@ function ns.CreateUI()
     grip:SetTextColor(GOLD_SOFT[1], GOLD_SOFT[2], GOLD_SOFT[3])
 
     ui.favoriteButtons = {}
-    for i = 1, 4 do
-        local button = MakeButton(bar, "Emote", 58, 26)
+    for i = 1, (ns.MAX_FAVORITES or 10) do
+        local button = MakeButton(bar, "Emote", 36, 26)
         button:SetPoint("LEFT", bar, "LEFT", 28 + (i - 1) * 60, 0)
         button:SetScript("OnClick", function(self, mouseButton)
             if mouseButton == "RightButton" then
@@ -427,7 +629,7 @@ function ns.CreateUI()
         ui.favoriteButtons[i] = button
     end
 
-    local expand = MakeButton(bar, "All", 36, 26)
+    local expand = MakeButton(bar, "All", ALL_WIDTH, 26)
     expand:SetPoint("RIGHT", bar, "RIGHT", -6, 0)
     expand.tooltip = function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -515,6 +717,27 @@ function ns.CreateUI()
     assignText:Hide()
     ui.assignText = assignText
 
+    local hintText = MakeLabel(browser, "GameFontHighlightSmall", "LEFT")
+    hintText:SetPoint("TOPLEFT", 12, -60)
+    hintText:SetText("Type 1-10 in a box to pin to that bar slot.")
+    hintText:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
+    ui.hintText = hintText
+
+    local snapButton = MakeButton(browser, "Snap to LC", 78, 18)
+    snapButton:SetPoint("TOPRIGHT", -36, -9)
+    snapButton:SetScript("OnClick", function()
+        ns.SnapToLazyChat()
+    end)
+    snapButton.tooltip = function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Snap to LC", GOLD_SOFT[1], GOLD_SOFT[2], GOLD_SOFT[3])
+        GameTooltip:AddLine("Snap this bar right above the LazyChat bar. Same as /le snap.", 0.85, 0.88, 0.90, true)
+        GameTooltip:Show()
+    end
+    ui.snapButton = snapButton
+    countText:ClearAllPoints()
+    countText:SetPoint("RIGHT", snapButton, "LEFT", -8, 0)
+
     local tabBar = CreateFrame("Frame", nil, browser)
     tabBar:SetPoint("TOPLEFT", 10, -78)
     tabBar:SetPoint("TOPRIGHT", -10, -78)
@@ -561,4 +784,5 @@ function ns.CreateUI()
 
     ns.ApplyLock()
     RefreshFavoriteButtons()
+    LayoutBar()
 end

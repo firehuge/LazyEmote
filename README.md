@@ -16,21 +16,24 @@ LazyEmote fires official `DoEmote(token)` emotes on a single click. The animatio
 | `/le unlock` | Unlock dragging |
 | `/le minimap` | Show or hide the minimap button |
 | `/le minimap reset` | Restore the default minimap rim position |
-| `/le reset` | Reset position, lock, and the 4 favorite slots |
+| `/le snap` | Snap the bar right above the LazyChat bar |
+| `/le reset` | Reset position, lock, and the 10 favorite slots |
 | `/le help` | Show command help |
 
-The circular minimap button sits on the minimap rim. Left-click opens or closes the Emote Browser. Right-click shows or hides the 4-favorite compact bar. Drag the button around the rim to reposition it.
+The circular minimap button sits on the minimap rim. Left-click opens or closes the Emote Browser. Right-click shows or hides the 10-favorite compact bar. Drag the button around the rim to reposition it.
 
 ## Compact bar
 
-The default view is a draggable dark-navy and gold bar with four favorite emotes. Defaults are **Wave**, **Dance**, **Cheer**, and **Kiss**.
+The default view is a dark-navy and gold bar with ten favorite emote slots, the same 452x40 size as the LazyChat bar. Defaults are **Wave**, **Dance**, **Cheer**, **Kiss**, **Hello**, **Bow**, **Laugh**, **Clap**, **Thank**, and **Salute**.
+
+By default the bar snaps right above the LazyChat bar and matches its width. Dragging it detaches it and saves the new position. `/le snap`, `/le reset`, or the **Snap to LC** button in the browser puts it back above LazyChat.
 
 - Left-click a favorite to fire that emote
 - Right-click a favorite, then click any emote in the browser to assign that slot
 - Click **All** to open or close the full list
 - Drag the bar to move it. Position, lock state, and favorites are saved in `LazyEmoteDB`
 
-Hover a favorite to see its slash command, such as `/dance`.
+Hover a favorite to see its slot, such as `Slot 1: Wave (/wave)`.
 
 ## Emote browser
 
@@ -40,7 +43,7 @@ The browser anchors above or below the bar and stays on screen. It includes:
 - category tabs: All, Favorites, Social, Fun & Dance, Friendly, Attitude, Actions & RP
 - a scrollable grid of official `DoEmote` tokens
 
-Left-click a tile to fire the emote. Click `★` / `☆` to pin or unpin it. The compact bar always keeps four favorites; starring a fifth emote cycles through slots 1–4. Starred emotes stay highlighted.
+Left-click a tile to fire the emote. Each tile has a numbered box on its right: type **1-10** and press Enter (or click away) to pin that emote to that bar slot. If the emote is already on the bar, the two slots swap. Clear the box to unpin it; the slot is refilled with another emote. Pinned emotes show their slot number in gold and are highlighted.
 
 `/mountspecial` uses the official `MOUNTSPECIAL` token. Follow Me uses the official `FOLLOW` token (`/followme`). Joke uses `JOKE` (`/silly`).
 

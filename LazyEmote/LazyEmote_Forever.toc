@@ -2,7 +2,7 @@
 ## Title: LazyEmote
 ## Notes: Compact favorite-emote bar and searchable emote browser for WoW Forever. /le opens the list; click any emote to fire DoEmote instantly.
 ## Author: firehuge
-## Version: 0.2.1
+## Version: 0.2.2
 ## SavedVariables: LazyEmoteDB
 ## IconTexture: Interface\AddOns\LazyEmote\Media\minimap
 ## Category: Chat

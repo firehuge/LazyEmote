@@ -14,7 +14,7 @@ ns.CATEGORIES = {
     { key = "actions", label = "Actions & RP" },
 }
 
-ns.DEFAULT_FAVORITES = { "WAVE", "DANCE", "CHEER", "KISS" }
+ns.DEFAULT_FAVORITES = { "WAVE", "DANCE", "CHEER", "KISS", "HELLO", "BOW", "LAUGH", "CLAP", "THANK", "SALUTE" }
 
 -- later = true means the token exists in official EMOTE*_TOKEN lists but is
 -- commented out of Classic ChatFrame.lua. Show it only when the client has it.

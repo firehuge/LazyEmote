@@ -7,7 +7,8 @@ local function PrintHelp()
     ns.Print("/le lock | unlock  — freeze or free dragging")
     ns.Print("/le minimap  — show or hide the minimap button")
     ns.Print("/le minimap reset  — restore the default minimap rim position")
-    ns.Print("/le reset  — reset position, lock, and the 4 favorite slots")
+    ns.Print("/le snap  — snap the bar right above the LazyChat bar")
+    ns.Print("/le reset  — reset position, lock, and the 10 favorite slots")
     ns.Print("/le help  — show this help")
     ns.Print("Left-click a favorite to fire it. Right-click a favorite to assign a new emote.")
 end
@@ -34,6 +35,8 @@ local function HandleSlash(msg)
         ns.Print("Bar unlocked.")
     elseif msg == "minimap" or string.match(msg, "^minimap%s") then
         ns.HandleMinimapCommand(string.match(msg, "^minimap%s+(.+)$") or "")
+    elseif msg == "snap" then
+        ns.SnapToLazyChat()
     elseif msg == "reset" then
         ns.ResetDB()
     elseif msg == "help" then
